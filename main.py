@@ -24,7 +24,7 @@ def init():
   c.executescript('''CREATE TABLE IF NOT EXISTS settings(k TEXT PRIMARY KEY,v TEXT NOT NULL);
   CREATE TABLE IF NOT EXISTS events(id INTEGER PRIMARY KEY,ts REAL,kind TEXT,text TEXT);
   CREATE TABLE IF NOT EXISTS checkpoints(id INTEGER PRIMARY KEY,ts REAL,state TEXT);''')
-  c.execute("INSERT OR IGNORE INTO settings VALUES('config',?)",(json.dumps({'base_url':os.getenv('DEEPSEEK_BASE_URL','https://api.deepseek.com'),'model':os.getenv('DEEPSEEK_MODEL','deepseek-chat'),'token_budget':20000,'max_runtime':3600,'request_interval':3,'max_retries':2,'headless':True,'persistent':False}),))
+  c.execute("INSERT OR IGNORE INTO settings VALUES('config',?)",(json.dumps({'base_url':os.getenv('DEEPSEEK_BASE_URL','https://inference.freepi.ai/v1'),'model':os.getenv('DEEPSEEK_MODEL','deepseek-v4.1-flash'),'token_budget':20000,'max_runtime':3600,'request_interval':3,'max_retries':2,'headless':True,'persistent':False}),))
 class Hub:
  def __init__(self): self.clients=set()
  async def send(self,data):
