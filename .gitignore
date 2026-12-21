@@ -8,3 +8,4 @@ __pycache__/
 android/.gradle/
 android/**/build/
 android/local.properties
+tests/js/node_modules/
