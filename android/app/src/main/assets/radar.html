@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Радар халявы</title>
+<style>
+[hidden]{display:none!important}*{box-sizing:border-box}body{margin:0;background:#10141c;color:#e8ebf2;font:15px/1.4 system-ui,sans-serif}
+header{position:sticky;top:0;background:#10141c;padding:12px;border-bottom:1px solid #262d3b}
+h1{font-size:19px;margin:0 0 8px}
+.row{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+button{background:#232b3a;color:inherit;border:0;border-radius:10px;padding:10px 12px;font:inherit}
+button.on{background:#3f6fe0}
+input[type=search]{width:100%;background:#181e29;color:inherit;border:1px solid #2c3445;border-radius:10px;padding:10px;font:inherit}
+main{padding:12px}.card{background:#181e29;border-radius:12px;padding:12px;margin-bottom:8px}
+.card b{word-break:break-word}.meta{color:#9aa5b8;font-size:13px;margin:4px 0}.new{color:#6fd39a;font-size:13px;margin-left:6px}
+.note{color:#9aa5b8;font-size:13px}
+</style></head><body>
+<header>
+  <h1>Радар халявы</h1>
+  <input id="q" type="search" placeholder="Поиск: claude, gpt, чекин, $100…">
+  <div class="row" id="tabs">
+    <button data-tab="sites" class="on">Сайты</button><button data-tab="pool">Модели</button><button data-tab="search">Искать вручную</button>
+  </div>
+  <div class="row" id="filters">
+    <button id="refresh">Обновить</button><button id="onlyNew">Только новые</button><button id="keyless">Без ключа</button>
+  </div>
+  <div class="note" id="info"></div>
+</header>
+<main id="list"></main>
+<script>
+const API = 'https://api.github.com/repos/iruine/welfare-radar/contents/history';
+const $ = id => document.getElementById(id);
+const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch (e) { return d; } };
+const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
+let data = load('data', { updated: '', sites: [], pool: [] });
+let fresh = new Set(load('fresh', []));
+let tab = 'sites', onlyNew = false, keyless = false;
+
+const keyOf = x => x.model ? x.provider + '|' + x.model : 'site|' + x.name;
+// Drop referral parameters and anything that is not a normal web link.
+function clean(url) {
+  try {
+    const u = new URL(url);
+    if (!/^https?:$/.test(u.protocol)) return '';
+    ['aff', 'ref', 'invite', 'code'].forEach(p => u.searchParams.delete(p));
+    return u.href;
+  } catch (e) { return ''; }
+}
+function el(tag, text, cls) {
+  const e = document.createElement(tag);
+  if (text) e.textContent = text;
+  if (cls) e.className = cls;
+  return e;
+}
+function link(text, url) {
+  const b = el('button', text);
+  b.onclick = () => { location.href = url; };
+  return b;
+}
+
+async function refresh() {
+  $('info').textContent = 'Загружаю…';
+  try {
+    const listing = await fetch(API, { cache: 'no-store' });
+    if (!listing.ok) throw Error('GitHub ответил ' + listing.status);
+    const files = (await listing.json()).filter(f => f.name.endsWith('.json')).sort((a, b) => a.name.localeCompare(b.name));
+    const next = await (await fetch(files.at(-1).download_url)).json();
+    const old = new Set([...data.sites, ...data.pool].map(keyOf));
+    if (old.size) fresh = new Set([...next.sites, ...next.pool].map(keyOf).filter(k => !old.has(k)));
+    data = { updated: next.updated, sites: next.sites, pool: next.pool };
+    save('data', data); save('fresh', [...fresh]);
+    render();
+  } catch (e) {
+    render();
+    $('info').textContent = 'Не удалось обновить: ' + e.message;
+  }
+}
+
+function renderSearch() {
+  const list = $('list');
+  list.replaceChildren(el('p', 'Введи запрос вверху или возьми готовый. Результаты откроются в браузере.', 'note'));
+  const presets = ['free API credits', '免费额度 API 公益站', 'бесплатные кредиты нейросети API'];
+  const query = $('q').value.trim();
+  (query ? [query] : presets).forEach(text => {
+    const card = el('div', '', 'card');
+    const q = encodeURIComponent(text);
+    const row = el('div', '', 'row');
+    row.append(
+      link('Google за неделю', 'https://www.google.com/search?tbs=qdr:w&q=' + q),
+      link('linux.do', 'https://linux.do/search?q=' + encodeURIComponent(text + ' order:latest')),
+      link('yougame.biz', 'https://www.google.com/search?q=' + encodeURIComponent('site:yougame.biz ' + text)));
+    card.append(el('b', text), row);
+    list.append(card);
+  });
+}
+
+function render() {
+  $('filters').hidden = tab === 'search';
+  $('keyless').hidden = tab !== 'pool';
+  $('info').textContent = tab === 'search' ? '' : data.updated ? 'Данные от ' + data.updated + ', новых: ' + fresh.size : '';
+  if (tab === 'search') return renderSearch();
+  const q = $('q').value.trim().toLowerCase();
+  const items = data[tab].filter(x =>
+    (!onlyNew || fresh.has(keyOf(x))) &&
+    (tab !== 'pool' || !keyless || x.keyless) &&
+    Object.values(x).join(' ').toLowerCase().includes(q))
+    .sort((a, b) => fresh.has(keyOf(b)) - fresh.has(keyOf(a)));
+  $('list').replaceChildren(...items.map(x => {
+    const card = el('div', '', 'card');
+    card.append(el('b', x.model || x.name));
+    if (fresh.has(keyOf(x))) card.append(el('span', 'новое', 'new'));
+    const meta = x.model
+      ? [x.provider, x.keyless ? 'без ключа' : 'нужен ключ', x.card ? 'нужна карта' : '', x.limits]
+      : [x.grant && 'Дают: ' + x.grant, x.checkin, x.protocols, x.status];
+    card.append(el('div', meta.filter(Boolean).join(' · '), 'meta'));
+    const url = clean(x.url);
+    if (url) card.append(link('Открыть', url));
+    return card;
+  }));
+  if (!items.length) $('list').append(el('p', 'Ничего не нашлось.', 'note'));
+}
+
+$('tabs').onclick = e => {
+  if (!e.target.dataset.tab) return;
+  tab = e.target.dataset.tab;
+  [...$('tabs').children].forEach(b => b.classList.toggle('on', b === e.target));
+  render();
+};
+$('q').oninput = render;
+$('refresh').onclick = refresh;
+$('onlyNew').onclick = e => { onlyNew = !onlyNew; e.target.classList.toggle('on', onlyNew); render(); };
+$('keyless').onclick = e => { keyless = !keyless; e.target.classList.toggle('on', keyless); render(); };
+render();
+refresh();
+</script></body></html>
