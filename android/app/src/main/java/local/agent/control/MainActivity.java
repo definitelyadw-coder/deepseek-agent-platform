@@ -83,10 +83,12 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
-        public void ask(int id, String key, String body) {
+        public void ask(int id, String url, String key, String body) {
             new Thread(() -> {
                 try {
-                    HttpURLConnection c = (HttpURLConnection) new URL("https://api.deepseek.com/chat/completions").openConnection();
+                    // The key only ever leaves the phone over TLS.
+                    if (!url.startsWith("https://")) throw new IOException("API address must start with https://");
+                    HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
                     c.setInstanceFollowRedirects(false);
                     c.setConnectTimeout(30000);
                     c.setReadTimeout(120000);
