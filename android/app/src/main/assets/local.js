@@ -3,7 +3,7 @@
   const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch (e) { return d; } };
   const save = (k, v) => localStorage.setItem(k, JSON.stringify(v));
   const now = () => Date.now() / 1000;
-  const defaults = { base_url: 'https://api.deepseek.com', model: 'deepseek-chat', token_budget: 20000,
+  const defaults = { base_url: 'https://inference.freepi.ai/v1', model: 'deepseek-v4.1-flash', token_budget: 20000,
     max_runtime: 3600, request_interval: 3, max_retries: 2, headless: true, persistent: false };
   const config = () => ({ ...defaults, ...load('config', {}) });
   const state = { status: 'Stopped', task: '', action: 'Idle', started: null, tokens: 0, calls: 0,
