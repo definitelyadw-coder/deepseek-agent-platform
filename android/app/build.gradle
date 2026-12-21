@@ -3,13 +3,24 @@ plugins { id 'com.android.application' }
 android {
     namespace 'local.agent.control'
     compileSdk 35
+    buildToolsVersion '35.0.0'
     defaultConfig {
         applicationId 'local.agent.control'
         minSdk 23
         targetSdk 28
-        versionCode 6
-        versionName '6.0'
+        versionCode 7
+        versionName '7.0'
     }
+    packaging {
+        resources {
+            excludes += ['META-INF/NOTICE.md', 'META-INF/LICENSE.md']
+        }
+    }
+}
+
+dependencies {
+    implementation 'com.sun.mail:android-mail:1.6.7'
+    implementation 'com.sun.mail:android-activation:1.6.7'
 }
 
 // Bundle the web UI from /static so the app and the Python server share one copy.
