@@ -7,7 +7,16 @@ android {
         applicationId 'local.agent.control'
         minSdk 23
         targetSdk 28
-        versionCode 1
-        versionName '1.0'
+        versionCode 2
+        versionName '2.0'
     }
 }
+
+// Bundle the web UI from /static so the app and the Python server share one copy.
+def webAssets = layout.buildDirectory.dir('generated/web')
+def copyWeb = tasks.register('copyWeb', Copy) {
+    from rootProject.file('../static')
+    into webAssets.map { it.dir('static') }
+}
+android.sourceSets.main.assets.srcDir(webAssets)
+tasks.named('preBuild') { dependsOn(copyWeb) }
