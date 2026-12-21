@@ -5,19 +5,28 @@ import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
+import android.webkit.JavascriptInterface;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import org.json.JSONObject;
 
 public class MainActivity extends Activity {
     private static final String HOST = "agent.local";
 
+    private WebView web;
+
     @Override public void onCreate(Bundle saved) {
         super.onCreate(saved);
-        WebView web = new WebView(this);
+        web = new WebView(this);
         web.getSettings().setJavaScriptEnabled(true);
         web.getSettings().setDomStorageEnabled(true);
         web.setWebViewClient(new WebViewClient() {
@@ -40,7 +49,58 @@ public class MainActivity extends Activity {
                 }
             }
         });
+        web.addJavascriptInterface(new Bridge(), "Native");
         setContentView(web);
         web.loadUrl("https://" + HOST + "/");
+    }
+
+    private void done(int id, int status, String body) {
+        String js = "window.__done(" + id + "," + status + "," + JSONObject.quote(body) + ")";
+        runOnUiThread(() -> web.evaluateJavascript(js, null));
+    }
+
+    // Only the bundled page can reach this: all other navigation leaves the app.
+    private class Bridge {
+        @JavascriptInterface
+        public void check(int id, String url) {
+            new Thread(() -> {
+                int status = 0;
+                try {
+                    HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+                    c.setConnectTimeout(10000);
+                    c.setReadTimeout(10000);
+                    status = c.getResponseCode();
+                    c.disconnect();
+                } catch (Exception ignored) { }
+                done(id, status, "");
+            }).start();
+        }
+
+        @JavascriptInterface
+        public void ask(int id, String key, String body) {
+            new Thread(() -> {
+                try {
+                    HttpURLConnection c = (HttpURLConnection) new URL("https://api.deepseek.com/chat/completions").openConnection();
+                    c.setInstanceFollowRedirects(false);
+                    c.setConnectTimeout(30000);
+                    c.setReadTimeout(120000);
+                    c.setDoOutput(true);
+                    c.setRequestProperty("Content-Type", "application/json");
+                    c.setRequestProperty("Authorization", "Bearer " + key);
+                    try (OutputStream out = c.getOutputStream()) {
+                        out.write(body.getBytes("UTF-8"));
+                    }
+                    int status = c.getResponseCode();
+                    ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+                    try (InputStream in = status >= 400 ? c.getErrorStream() : c.getInputStream()) {
+                        byte[] buffer = new byte[8192];
+                        for (int n; in != null && (n = in.read(buffer)) != -1; ) bytes.write(buffer, 0, n);
+                    }
+                    done(id, status, new String(bytes.toByteArray(), "UTF-8"));
+                } catch (Exception e) {
+                    done(id, 0, e.getClass().getSimpleName() + ": " + e.getMessage());
+                }
+            }).start();
+        }
     }
 }
