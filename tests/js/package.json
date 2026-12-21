@@ -1,0 +1,1 @@
+{"private":true,"type":"module","scripts":{"test":"node settings_seed_test.mjs && node --test registration_test.mjs site_scripts_test.mjs"},"devDependencies":{"jsdom":"26.1.0"}}
