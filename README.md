@@ -9,11 +9,19 @@ pkg update && pkg install python
 python -m venv .venv
 . .venv/bin/activate
 pip install -r requirements.txt
-cp .env.example .env
-uvicorn main:app --host 127.0.0.1 --port 8000
+cp .env.example .env   # optional; edit values
+uvicorn main:app --env-file .env --host 127.0.0.1 --port 8000
 ```
 
-Open `http://127.0.0.1:8000` on the device. For another device on a trusted LAN, bind `--host 0.0.0.0` and use the phone's LAN IP; do not expose this unauthenticated control panel to the public internet. Configure the API key/model in Settings or the environment. The environment key takes precedence. SQLite data is stored in `./data/agent.sqlite3` (override with `DATA_DIR`). Back up that directory for settings and checkpoints.
+`.env` is only read when you pass `--env-file .env` (uvicorn loads it via python-dotenv, included in `uvicorn[standard]`); you can also export the variables in your shell instead. Supported variables: `DEEPSEEK_API_KEY`, `DEEPSEEK_BASE_URL`, `DEEPSEEK_MODEL` (base URL/model are only used as defaults when the database is first created), `DATA_DIR`, `ALLOWED_ORIGINS`.
+
+Playwright is not required (no browser connector is wired up yet). If you add one later, install it separately:
+
+```sh
+pip install playwright && playwright install chromium
+```
+
+Open `http://127.0.0.1:8000` on the device. For another device on a trusted LAN, bind `--host 0.0.0.0` and use the phone's LAN IP; do not expose this unauthenticated control panel to the public internet. Configure the API key/model in Settings or the environment. The environment key takes precedence. SQLite data is stored in `data/agent.sqlite3` next to `main.py` (override with `DATA_DIR`). Browser requests whose `Origin` does not match the server's host are rejected (CSRF / cross-site WebSocket protection); if you put the app behind a proxy with a different public URL, add it to `ALLOWED_ORIGINS`. Back up that directory for settings and checkpoints.
 
 ## Build Android APK in GitHub Actions
 
@@ -28,7 +36,9 @@ Pause takes effect between operations; stop prevents further requests after the 
 ## Tests
 
 ```sh
-python -m compileall -q main.py
+pip install -r requirements-dev.txt
+python -m pytest -q
+ruff check --select E9,F .
 ```
 
-A live API test requires valid network access and credentials.
+Tests use a temporary `DATA_DIR` and a mocked model call; they do not touch `./data` or the network. A live API test requires valid network access and credentials.
