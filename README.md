@@ -25,7 +25,7 @@ Open `http://127.0.0.1:8000` on the device. For another device on a trusted LAN,
 
 ## Build Android APK in GitHub Actions
 
-The repository includes a small Android WebView wrapper. In GitHub, open **Actions → Build Android APK → Run workflow**. When the workflow finishes, download the `agent-control-center-debug-apk` artifact and install `app-debug.apk` (Android may ask to allow installs from that source). The app is standalone: no Termux or server is needed. Install it, open Settings and enter your API key. The agent logic for the app lives in `android/app/src/main/assets/local.js`; the UI is copied from `static/` at build time. This is an unsigned debug APK for personal testing, not a Play Store release.
+The repository includes a small Android WebView wrapper. In GitHub, open **Actions → Build Android APK → Run workflow**. When the workflow finishes, download the `agent-control-center-debug-apk` artifact and install `app-debug.apk` (Android may ask to allow installs from that source). The Android app is a separate standalone tool, a free-credit radar: it lists offers from the public `iruine/welfare-radar` data and opens manual searches in the browser. Its UI is `android/app/src/main/assets/radar.html`. No Termux, server or API key is needed. This is an unsigned debug APK for personal testing, not a Play Store release.
 
 ## Current behavior and boundaries
 
