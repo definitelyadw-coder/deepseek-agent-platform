@@ -62,6 +62,12 @@ public class MainActivity extends Activity {
     // Only the bundled page can reach this: all other navigation leaves the app.
     private class Bridge {
         @JavascriptInterface
+        public void remind(boolean on) {
+            Reminder.schedule(MainActivity.this, on);
+            if (on) runOnUiThread(() -> Reminder.channel(MainActivity.this));
+        }
+
+        @JavascriptInterface
         public void check(int id, String url) {
             new Thread(() -> {
                 int status = 0;
