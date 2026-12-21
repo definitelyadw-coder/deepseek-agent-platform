@@ -1,5 +1,6 @@
 <!doctype html>
 <html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Радар халявы</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; connect-src https://api.github.com https://raw.githubusercontent.com; frame-src 'none'; form-action 'none'; base-uri 'none'">
 <style>
 [hidden]{display:none!important}*{box-sizing:border-box}body{margin:0;background:#10141c;color:#e8ebf2;font:15px/1.4 system-ui,sans-serif}
 header{position:sticky;top:0;background:#10141c;padding:12px;border-bottom:1px solid #262d3b}
@@ -23,7 +24,9 @@ main{padding:12px}.card{background:#181e29;border-radius:12px;padding:12px;margi
   </div>
   <div class="note" id="info"></div>
 </header>
+<p class="note" id="registrationStatus" role="status" style="padding:0 12px"></p>
 <main id="list"></main>
+<script src="/registration.js"></script>
 <script>
 // Native bridge: site checks and DeepSeek requests (the WebView alone cannot do them because of CORS).
 const waiting = {};
@@ -55,6 +58,25 @@ function actions(x) {
   const k = keyOf(x), row = el('div', '', 'row');
   const url = clean(x.url);
   if (url) row.append(link('Открыть', url));
+  if (!x.model && url) {
+    const login = Registration.account(url);
+    if (login) {
+      const show = el('button', 'Показать логин');
+      show.onclick = () => {
+        const box = el('div', '', 'card');
+        box.style.cssText = 'width:100%;white-space:pre-wrap;overflow-wrap:anywhere';
+        box.textContent = 'Почта: ' + login.email + '\nЛогин: ' + login.username +
+          '\nПароль: ' + login.password + '\nСохранён: ' + login.date;
+        row.append(box); show.remove();
+      };
+      row.append(show);
+    } else {
+      const register = el('button', 'Зарегистрировать');
+      register.disabled = Registration.active;
+      register.onclick = async () => { await Registration.start(x); render(); };
+      row.append(register);
+    }
+  }
   const star = el('button', mine.has(k) ? '⭐ Мой' : '☆ В мои', mine.has(k) ? 'on' : '');
   star.onclick = () => toggle(mine, 'mine', k);
   row.append(star);
@@ -153,7 +175,32 @@ function renderAi() {
   row.append(keep, go);
   const out = el('div', report || 'Модель получит список, результаты проверки и свежие заявки. Запросы могут быть платными.', 'card');
   out.style.whiteSpace = 'pre-wrap';
-  $('list').replaceChildren(key, base, model, row, el('p', aiNote, 'note'), out);
+  const mailbox = load('mailbox', {});
+  const mailTitle = el('h2', 'Почта агента');
+  mailTitle.style.fontSize = '17px';
+  const email = field('email', mailbox.email || '', 'Ваш адрес почты для регистраций');
+  const imap = field('text', mailbox.host || '', 'IMAP-сервер, например imap.gmail.com');
+  const password = field('password', '', mailbox.password ? 'Пароль приложения сохранён. Новый заменит его' : 'Пароль приложения почты (необязательно)');
+  email.onchange = () => { if (!imap.value.trim() || imap.value === Registration.mailboxHost(mailbox.email || '')) imap.value = Registration.mailboxHost(email.value); };
+  const mailSave = el('button', 'Сохранить почту');
+  mailSave.onclick = () => {
+    const address = email.value.trim();
+    const host = imap.value.trim() || Registration.mailboxHost(address);
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)) { aiNote = 'Укажите корректный адрес почты.'; return render(); }
+    if ((password.value || mailbox.password) && !/^[a-z0-9][a-z0-9.-]*[a-z0-9]$/i.test(host)) {
+      aiNote = 'Для автоматической почты укажите IMAP-сервер.'; return render();
+    }
+    const sameMailbox = address === mailbox.email && host === mailbox.host;
+    save('mailbox', {email: address, host, password: password.value || (sameMailbox ? mailbox.password : '') || ''});
+    aiNote = 'Почта сохранена.'; render();
+  };
+  const removePassword = el('button', 'Удалить пароль почты');
+  removePassword.onclick = () => { save('mailbox', {...mailbox, password: ''}); aiNote = 'Пароль почты удалён.'; render(); };
+  const mailRow = el('div', '', 'row'); mailRow.append(mailSave, removePassword);
+  $('list').replaceChildren(key, base, model, row, el('p', aiNote, 'note'), out, mailTitle,
+    el('p', 'Укажите существующий почтовый ящик — приложение не создаёт адрес. Gmail, Яндекс и Mail.ru определяются автоматически. Для других доменов укажите IMAP вручную. Чтение по TLS, порт 993.', 'note'),
+    email, imap, password, mailRow,
+    el('p', 'Ключ API, пароль почты и сохранённые логины хранятся на телефоне открытым текстом. Модель не получает почту и пароли: подставляем их только в форму на выбранном сайте. Без пароля почты код вводится вручную. Один аккаунт на сайт, без фоновых и массовых регистраций. Если аккаунт на сайте уже есть, войдите вручную.', 'note'));
   aiNote = '';
 }
 
@@ -216,6 +263,7 @@ function renderSearch() {
 }
 
 function render() {
+  $('registrationStatus').textContent = Registration.status;
   $('filters').hidden = tab === 'search' || tab === 'ai';
   $('check').hidden = tab !== 'sites';
   $('keyless').hidden = tab !== 'pool';
@@ -261,6 +309,7 @@ $('showHidden').onclick = e => { showHidden = !showHidden; e.target.classList.to
 window.Native?.remind?.([...mine].some(k => k.startsWith('site|')));
 $('onlyNew').onclick = e => { onlyNew = !onlyNew; e.target.classList.toggle('on', onlyNew); render(); };
 $('keyless').onclick = e => { keyless = !keyless; e.target.classList.toggle('on', keyless); render(); };
+window.addEventListener('registrationchange', () => { mine = new Set(load('mine', [])); render(); });
 render();
 refresh();
 </script></body></html>
